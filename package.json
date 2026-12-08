@@ -1,0 +1,12 @@
+{
+  "name": "nutriai-lab7-fullstack",
+  "version": "1.0.0",
+  "description": "NutriAI - AI-Powered Personalized Nutrition & Meal Recommendation System (MAI412-2 CIA Component III)",
+  "author": "Anushya C (2648508)",
+  "scripts": {
+    "backend": "python3 backend/main.py",
+    "frontend": "python3 -m http.server 3000 --directory frontend",
+    "dev": "bash run.sh",
+    "test": "python3 backend/test_backend.py"
+  }
+}

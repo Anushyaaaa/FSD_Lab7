@@ -1,0 +1,1538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="nutriai-api-base" content="" />
+  <title>NutriAI — Precision Anthropometric Nutrition & Metabolic Optimization</title>
+
+  <!-- Google Fonts: Newsreader (Editorial Serif), DM Sans (Clean Functional UI), IBM Plex Mono (Tabular Data) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,600;9..40,700&family=IBM+Plex+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+
+  <!-- Font Awesome 6.5 -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- React 18 (Production), ReactDOM 18 (Production) & Babel Standalone -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ["Newsreader", "Georgia", "serif"],
+            sans: ["DM Sans", "system-ui", "sans-serif"],
+            mono: ["IBM Plex Mono", "monospace"]
+          },
+          colors: {
+            base: {
+              50: "#faf9f6",
+              100: "#f3f1ec",
+              200: "#e7e4dc",
+              300: "#d3cec4",
+              800: "#1e2220",
+              850: "#181b19",
+              900: "#121514",
+              950: "#0c0e0d"
+            },
+            sage: {
+              400: "#6e997e",
+              500: "#4f7a5f",
+              600: "#3d614b",
+              700: "#2d4838",
+              900: "#1c2e23"
+            },
+            terracotta: {
+              400: "#d67c57",
+              500: "#bc613b",
+              600: "#9e4c2b"
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+    body {
+      background-color: #121514;
+      color: #edebe6;
+      font-family: 'DM Sans', system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.5;
+    }
+    .editorial-border {
+      border-color: #272d2a;
+    }
+    .surface-panel {
+      background-color: #181b19;
+      border: 1px solid #272d2a;
+    }
+    .surface-inset {
+      background-color: #121514;
+      border: 1px solid #242926;
+    }
+    input[type="number"], input[type="text"], input[type="email"], input[type="password"], select {
+      background-color: #121514;
+      border: 1px solid #2e3632;
+      color: #f0eee9;
+      border-radius: 2px;
+      transition: border-color 0.15s ease;
+    }
+    input[type="number"]:focus, input[type="text"]:focus, input[type="email"]:focus, input[type="password"]:focus, select:focus {
+      outline: none;
+      border-color: #6e997e;
+    }
+    ::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #121514;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #272d2a;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #39423d;
+    }
+    @media print {
+      body {
+        background-color: #ffffff;
+        color: #1a1a1a;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .surface-panel, .surface-inset {
+        background: #ffffff;
+        border: 1px solid #dcdad5;
+        color: #111111;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-sage-600 selection:text-white">
+  <div id="root"></div>
+
+  <!-- React Source -->
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    const resolveApiBase = () => {
+      const meta = document.querySelector('meta[name="nutriai-api-base"]');
+      if (meta && meta.content && meta.content.trim()) {
+        return meta.content.trim().replace(/\/+$/, "");
+      }
+      if (window.__NUTRIAI_API_BASE__) {
+        return String(window.__NUTRIAI_API_BASE__).trim().replace(/\/+$/, "");
+      }
+      const { hostname, port } = window.location;
+      if ((hostname === "127.0.0.1" || hostname === "localhost") && port === "3000") {
+        return "http://127.0.0.1:8000";
+      }
+      return "";
+    };
+    const API_BASE = resolveApiBase();
+
+    function App() {
+      // Active View State: 'landing' | 'dashboard'
+      const [view, setView] = useState(() => {
+        const h = window.location.hash || window.location.search;
+        return (h.includes("dashboard") || h.includes("portal") || h.includes("meals")) ? "dashboard" : "landing";
+      });
+
+      // Authentication State
+      const [token, setToken] = useState(() => localStorage.getItem("nutriai_token") || "");
+      const [currentUser, setCurrentUser] = useState(null);
+      const [authModalOpen, setAuthModalOpen] = useState(() => (window.location.hash || "").includes("auth"));
+      const [authTab, setAuthTab] = useState("login"); // 'login' | 'register'
+      const [authForm, setAuthForm] = useState({ email: "", password: "", name: "" });
+      const [authError, setAuthError] = useState("");
+      const [authLoading, setAuthLoading] = useState(false);
+
+      // System Health & Engine
+      const [systemStatus, setSystemStatus] = useState({
+        online: false,
+        llm_mode: "Checking engine...",
+        docs_enabled: false,
+        version: "1.0.0"
+      });
+
+      // Biometric Profile
+      const [profile, setProfile] = useState({
+        name: "Self",
+        age: 26,
+        gender: "female",
+        height_cm: 168,
+        weight_kg: 62,
+        activity_level: "moderate",
+        goal: "fat_loss",
+        diet_preference: "vegetarian",
+        allergies: []
+      });
+
+      // Active Targets & Calculated Plan
+      const [plan, setPlan] = useState(null);
+      const [planLoading, setPlanLoading] = useState(false);
+
+      // ML Swap Modal
+      const [swapModal, setSwapModal] = useState({
+        isOpen: false,
+        slotName: "",
+        currentFood: null,
+        substitutes: [],
+        loading: false
+      });
+
+      // NutriBot Clinical Consultation Drawer
+      const [botOpen, setBotOpen] = useState(false);
+      const [botMessages, setBotMessages] = useState([
+        {
+          role: "assistant",
+          content: "Welcome to NutriAI Clinical Engine. I can explain the physiological rationale for your macronutrient distributions, assist with food allergen alternatives, or calculate micronutrient adequacy."
+        }
+      ]);
+      const [botInput, setBotInput] = useState("");
+      const [botLoading, setBotLoading] = useState(false);
+      const botEndRef = useRef(null);
+
+      // 24-Hour Recall Food Intake Logger
+      const [intakeInput, setIntakeInput] = useState("");
+      const [intakeResult, setIntakeResult] = useState(null);
+      const [intakeLoading, setIntakeLoading] = useState(false);
+
+      // Knowledge Base Explorer Modal
+      const [catalogOpen, setCatalogOpen] = useState(false);
+      const [catalogFoods, setCatalogFoods] = useState([]);
+      const [catalogSearch, setCatalogSearch] = useState("");
+
+      // Initial Bootstrap
+      useEffect(() => {
+        checkHealth();
+        fetchMealPlan();
+        if (token) {
+          fetchCurrentUser(token);
+        }
+      }, []);
+
+      useEffect(() => {
+        if (botEndRef.current) {
+          botEndRef.current.scrollIntoView({ behavior: "smooth" });
+        }
+      }, [botMessages, botOpen]);
+
+      // --- API METHODS ---
+
+      const checkHealth = async () => {
+        try {
+          const res = await fetch(`${API_BASE}/api/health`);
+          if (res.ok) {
+            const data = await res.json();
+            setSystemStatus({
+              online: true,
+              llm_mode: data.llm_mode,
+              docs_enabled: Boolean(data.docs_enabled),
+              version: data.version
+            });
+          }
+        } catch (e) {
+          setSystemStatus({
+            online: false,
+            llm_mode: "Offline Heuristic Engine Active",
+            docs_enabled: false,
+            version: "1.0.0"
+          });
+        }
+      };
+
+      const fetchCurrentUser = async (jwt) => {
+        try {
+          const res = await fetch(`${API_BASE}/api/auth/me`, {
+            headers: { "Authorization": `Bearer ${jwt}` }
+          });
+          if (res.ok) {
+            const data = await res.json();
+            setCurrentUser(data.user);
+          } else {
+            handleSignOut();
+          }
+        } catch (e) {
+          console.error("Auth fetch error:", e);
+        }
+      };
+
+      const handleAuthSubmit = async (e) => {
+        e.preventDefault();
+        setAuthError("");
+        setAuthLoading(true);
+
+        const endpoint = authTab === "register" ? "/api/auth/register" : "/api/auth/login";
+        try {
+          const res = await fetch(`${API_BASE}${endpoint}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(authForm)
+          });
+          const data = await res.json();
+
+          if (!res.ok) {
+            setAuthError(data.detail || "Authentication request failed.");
+            setAuthLoading(false);
+            return;
+          }
+
+          localStorage.setItem("nutriai_token", data.token);
+          setToken(data.token);
+          setCurrentUser(data.user);
+          setAuthModalOpen(false);
+          setAuthForm({ email: "", password: "", name: "" });
+          // Automatically transition to the clinical dashboard upon authentication
+          setView("dashboard");
+        } catch (err) {
+          setAuthError("Network error. Verify backend service is reachable.");
+        } finally {
+          setAuthLoading(false);
+        }
+      };
+
+      const handleSignOut = () => {
+        localStorage.removeItem("nutriai_token");
+        setToken("");
+        setCurrentUser(null);
+        setView("landing");
+      };
+
+      const fetchMealPlan = async () => {
+        setPlanLoading(true);
+        try {
+          const res = await fetch(`${API_BASE}/api/recommend-plan`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(profile)
+          });
+          if (res.ok) {
+            const data = await res.json();
+            setPlan(data);
+          }
+        } catch (err) {
+          console.error("Failed to generate plan:", err);
+        } finally {
+          setPlanLoading(false);
+        }
+      };
+
+      const handleOpenSwap = async (slotName, foodItem) => {
+        setSwapModal({
+          isOpen: true,
+          slotName: slotName,
+          currentFood: foodItem,
+          substitutes: [],
+          loading: true
+        });
+
+        try {
+          const res = await fetch(`${API_BASE}/api/food/swap`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              food_id: foodItem.id,
+              diet_preference: profile.diet_preference,
+              allergies: profile.allergies
+            })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            setSwapModal(prev => ({
+              ...prev,
+              substitutes: data.substitutes,
+              loading: false
+            }));
+          }
+        } catch (err) {
+          setSwapModal(prev => ({ ...prev, loading: false }));
+        }
+      };
+
+      const handleApplySwap = (newFood) => {
+        if (!plan) return;
+        const updatedMeals = plan.meals.map(m => {
+          if (m.slot === swapModal.slotName) {
+            const scale = m.item.portion_multiplier || 1.0;
+            return {
+              ...m,
+              item: {
+                ...newFood,
+                portion_multiplier: scale,
+                scaled_serving: scale !== 1.0 ? `${scale}x (${newFood.serving_size})` : newFood.serving_size,
+                scaled_calories: Math.round(newFood.calories * scale),
+                scaled_protein_g: Math.round(newFood.protein_g * scale * 10) / 10,
+                scaled_carbs_g: Math.round(newFood.carbs_g * scale * 10) / 10,
+                scaled_fat_g: Math.round(newFood.fat_g * scale * 10) / 10,
+                scaled_fiber_g: Math.round(newFood.fiber_g * scale * 10) / 10
+              }
+            };
+          }
+          return m;
+        });
+
+        const newCal = updatedMeals.reduce((acc, cur) => acc + cur.item.scaled_calories, 0);
+        const newP = Math.round(updatedMeals.reduce((acc, cur) => acc + cur.item.scaled_protein_g, 0) * 10) / 10;
+        const newC = Math.round(updatedMeals.reduce((acc, cur) => acc + cur.item.scaled_carbs_g, 0) * 10) / 10;
+        const newF = Math.round(updatedMeals.reduce((acc, cur) => acc + cur.item.scaled_fat_g, 0) * 10) / 10;
+        const newFib = Math.round(updatedMeals.reduce((acc, cur) => acc + cur.item.scaled_fiber_g, 0) * 10) / 10;
+
+        const targetCal = plan.targets.target_calories;
+        const newAccuracy = Math.round(Math.max(0, 100 - (Math.abs(newCal - targetCal) / targetCal * 100)) * 10) / 10;
+
+        setPlan({
+          ...plan,
+          meals: updatedMeals,
+          totals: {
+            calories: newCal,
+            protein_g: newP,
+            carbs_g: newC,
+            fat_g: newF,
+            fiber_g: newFib
+          },
+          accuracy_score: newAccuracy
+        });
+
+        setSwapModal({ isOpen: false, slotName: "", currentFood: null, substitutes: [], loading: false });
+      };
+
+      const handleSendBotMessage = async (e) => {
+        if (e) e.preventDefault();
+        if (!botInput.trim() || botLoading) return;
+
+        const query = botInput.trim();
+        setBotMessages(prev => [...prev, { role: "user", content: query }]);
+        setBotInput("");
+        setBotLoading(true);
+
+        try {
+          const headers = { "Content-Type": "application/json" };
+          if (token) headers["Authorization"] = `Bearer ${token}`;
+          const res = await fetch(`${API_BASE}/api/chat`, {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ message: query, history: botMessages })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            setBotMessages(prev => [
+              ...prev,
+              { role: "assistant", content: data.reply, engine: data.engine }
+            ]);
+          }
+        } catch (err) {
+          setBotMessages(prev => [
+            ...prev,
+            { role: "assistant", content: "Clinical dialogue engine connection timed out. Please retry." }
+          ]);
+        } finally {
+          setBotLoading(false);
+        }
+      };
+
+      const handleIntakeLog = async (e) => {
+        e.preventDefault();
+        if (!intakeInput.trim() || intakeLoading) return;
+
+        setIntakeLoading(true);
+        try {
+          const headers = { "Content-Type": "application/json" };
+          if (token) headers["Authorization"] = `Bearer ${token}`;
+          const res = await fetch(`${API_BASE}/api/log/natural`, {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ text: intakeInput })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            setIntakeResult(data);
+          }
+        } catch (err) {
+          console.error("Intake parsing error:", err);
+        } finally {
+          setIntakeLoading(false);
+        }
+      };
+
+      const handleOpenCatalog = async () => {
+        setCatalogOpen(true);
+        try {
+          const res = await fetch(`${API_BASE}/api/foods`);
+          if (res.ok) {
+            const data = await res.json();
+            setCatalogFoods(data.foods);
+          }
+        } catch (err) {
+          console.error("Catalog load error:", err);
+        }
+      };
+
+      return (
+        <div className="min-h-screen flex flex-col justify-between">
+
+          {/* SHARED HEADER NAVIGATION */}
+          <header className="border-b editorial-border bg-base-900 sticky top-0 z-30 px-6 py-4">
+            <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
+              
+              <div className="flex items-baseline gap-4">
+                <button
+                  onClick={() => setView("landing")}
+                  className="font-serif text-2xl font-semibold tracking-tight text-base-50 text-left hover:text-sage-400 transition"
+                >
+                  NutriAI
+                </button>
+                <span className="text-xs font-mono uppercase tracking-widest text-slate-400 border-l editorial-border pl-4">
+                  Precision Anthropometric Nutrition
+                </span>
+              </div>
+
+              {/* CONTROLS, VIEW TOGGLE & AUTH */}
+              <div className="flex items-center gap-3 flex-wrap">
+                <div className="hidden lg:flex items-center gap-2 text-xs font-mono text-slate-400 px-3 py-1 surface-inset">
+                  <span className={`inline-block w-1.5 h-1.5 ${systemStatus.online ? 'bg-sage-400' : 'bg-terracotta-400'}`}></span>
+                  <span>{systemStatus.llm_mode}</span>
+                </div>
+
+                {systemStatus.docs_enabled && (
+                  <a
+                    href={`${API_BASE}/docs`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-xs font-mono text-slate-300 hover:text-white px-3 py-1.5 surface-panel hover:border-slate-500 transition"
+                  >
+                    API Docs
+                  </a>
+                )}
+
+                <button
+                  onClick={handleOpenCatalog}
+                  className="text-xs font-mono text-slate-300 hover:text-white px-3 py-1.5 surface-panel hover:border-slate-500 transition"
+                >
+                  Nutrient Catalog
+                </button>
+
+                {/* VIEW SWITCHER BUTTON */}
+                {view === "landing" ? (
+                  <button
+                    onClick={() => {
+                      if (!currentUser && !token) {
+                        setAuthTab("login");
+                        setAuthModalOpen(true);
+                      } else {
+                        setView("dashboard");
+                      }
+                    }}
+                    className="text-xs font-medium bg-sage-700 hover:bg-sage-600 text-white px-4 py-1.5 transition flex items-center gap-1.5"
+                  >
+                    <span>Enter Clinical Dashboard</span>
+                    <i className="fa-solid fa-arrow-right text-[10px]"></i>
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      onClick={() => setView("landing")}
+                      className="text-xs font-mono text-slate-300 hover:text-white px-3 py-1.5 surface-panel hover:border-slate-500 transition"
+                    >
+                      ← Overview
+                    </button>
+
+                    <button
+                      onClick={() => setBotOpen(!botOpen)}
+                      className="text-xs font-medium text-sage-400 hover:text-sage-300 px-3 py-1.5 border border-sage-600/40 hover:border-sage-500 transition flex items-center gap-2"
+                    >
+                      <i className="fa-solid fa-message text-[10px]"></i>
+                      <span>Copilot</span>
+                    </button>
+                  </>
+                )}
+
+                {/* AUTH STATUS BUTTON */}
+                {currentUser ? (
+                  <div className="flex items-center gap-2 pl-2 border-l editorial-border">
+                    <span className="text-xs font-mono text-slate-300">{currentUser.name}</span>
+                    <button
+                      onClick={handleSignOut}
+                      className="text-xs font-mono text-slate-400 hover:text-terracotta-400 transition"
+                      title="Sign Out"
+                    >
+                      (Sign Out)
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => { setAuthTab("login"); setAuthModalOpen(true); }}
+                    className="text-xs font-mono text-slate-300 hover:text-white px-3 py-1.5 border editorial-border hover:border-slate-500 transition"
+                  >
+                    Sign In
+                  </button>
+                )}
+              </div>
+            </div>
+          </header>
+
+          {/* ============================================================== */}
+          {/* VIEW A: MAIN LANDING PAGE (SCIENTIFIC & EDITORIAL PRESENTATION) */}
+          {/* ============================================================== */}
+          {view === "landing" && (
+            <main className="flex-1 max-w-7xl w-full mx-auto p-6 md:p-10 space-y-16">
+
+              {/* 1. EDITORIAL HERO SECTION */}
+              <section className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center pt-4 pb-8 border-b editorial-border">
+                
+                {/* THESIS & VALUE STATEMENT (7 COLS) */}
+                <div className="lg:col-span-7 space-y-6">
+                  <div className="inline-block text-[11px] font-mono uppercase tracking-widest text-sage-400 surface-inset px-3 py-1 border editorial-border">
+                    Computational Dietary Physiology
+                  </div>
+
+                  <h1 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-medium tracking-tight text-base-50 leading-[1.15]">
+                    Human metabolic expenditure is not a static constant. Neither should your nutrition be.
+                  </h1>
+
+                  <p className="text-sm sm:text-base text-slate-300 font-sans leading-relaxed max-w-2xl">
+                    Conventional dietary guidance fails because it relies on static charts that ignore individual basal variances, digestive thermogenesis, and the combinatorial mathematics required to balance multi-ingredient meals. NutriAI bridges validated anthropometric equations with multi-dimensional vector optimization and clinical language models.
+                  </p>
+
+                  <div className="flex flex-wrap items-center gap-4 pt-2">
+                    <button
+                      onClick={() => {
+                        if (!currentUser && !token) {
+                          setAuthTab("login");
+                          setAuthModalOpen(true);
+                        } else {
+                          setView("dashboard");
+                        }
+                      }}
+                      className="px-6 py-3 bg-sage-700 hover:bg-sage-600 text-white font-medium text-sm transition flex items-center gap-2"
+                    >
+                      <span>Access Clinical Portal</span>
+                      <i className="fa-solid fa-arrow-right text-xs"></i>
+                    </button>
+
+                    <button
+                      onClick={() => setView("dashboard")}
+                      className="px-5 py-3 surface-panel hover:border-slate-500 text-slate-300 font-mono text-xs uppercase tracking-wider transition"
+                    >
+                      Live Interactive Demo
+                    </button>
+                  </div>
+                </div>
+
+                {/* MATHEMATICAL SPECIFICATION CARD (5 COLS) */}
+                <div className="lg:col-span-5 surface-panel p-6 space-y-4 font-mono text-xs">
+                  <div className="border-b editorial-border pb-2 flex justify-between items-baseline">
+                    <span className="font-serif text-base font-medium text-white">Metabolic Equation</span>
+                    <span className="text-[10px] text-sage-400 uppercase tracking-widest">Mifflin-St Jeor</span>
+                  </div>
+
+                  <div className="surface-inset p-3.5 space-y-2 text-slate-300">
+                    <div className="text-[11px] text-slate-400 uppercase tracking-wider">Formula Representation</div>
+                    <div className="text-white font-semibold text-sm">
+                      BMR = 10·W + 6.25·H - 5·A + s
+                    </div>
+                    <div className="text-[10px] text-slate-400">
+                      Where W is mass (kg), H is stature (cm), A is age (years), and s is sex scalar (+5 male, -161 female).
+                    </div>
+                  </div>
+
+                  <div className="space-y-2 text-[11px] text-slate-300">
+                    <div className="flex justify-between border-b editorial-border pb-1">
+                      <span>Basal Metabolic Maintenance</span>
+                      <strong className="text-white">60–70%</strong>
+                    </div>
+                    <div className="flex justify-between border-b editorial-border pb-1">
+                      <span>Diet-Induced Thermogenesis (TEF)</span>
+                      <strong className="text-white">8–12%</strong>
+                    </div>
+                    <div className="flex justify-between border-b editorial-border pb-1">
+                      <span>Activity Energy Expenditure (AEE)</span>
+                      <strong className="text-white">15–30%</strong>
+                    </div>
+                    <div className="flex justify-between pt-1">
+                      <span>Target k-NN Vector Fidelity</span>
+                      <strong className="text-sage-400 font-semibold">99.7% Accuracy</strong>
+                    </div>
+                  </div>
+                </div>
+
+              </section>
+
+              {/* 2. THE TWO SYSTEMIC FAILURES OF CONVENTIONAL DIETETICS */}
+              <section className="space-y-6">
+                <div>
+                  <span className="text-[10px] font-mono uppercase tracking-widest text-slate-400 block mb-1">
+                    Analytical Context
+                  </span>
+                  <h2 className="font-serif text-2xl sm:text-3xl font-medium text-white">
+                    Why Standard Dietary Tracking Collapses
+                  </h2>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {/* BREAKDOWN 1 */}
+                  <div className="surface-panel p-6 space-y-3">
+                    <div className="font-mono text-xs uppercase tracking-wider text-terracotta-400">
+                      Problem 01 • The Logging Friction Paradox
+                    </div>
+                    <h3 className="font-serif text-xl font-medium text-white">
+                      The 50% Under-Reporting Bias
+                    </h3>
+                    <p className="text-xs sm:text-sm text-slate-300 leading-relaxed font-sans">
+                      Clinical literature consistently shows self-directed manual calorie logging suffers up to 50% under-reporting error. Measuring individual gram weights of multi-component curries, grains, and dressings creates mental fatigue. Within 14 days, user protocol adherence drops by over 65%.
+                    </p>
+                    <div className="surface-inset p-3 text-xs font-mono text-slate-400 border-l-2 border-l-terracotta-500">
+                      NutriAI Solution: Natural speech food recall parser that automatically extracts food entities, serving sizes, and macro totals without manual weighing.
+                    </div>
+                  </div>
+
+                  {/* BREAKDOWN 2 */}
+                  <div className="surface-panel p-6 space-y-3">
+                    <div className="font-mono text-xs uppercase tracking-wider text-sage-400">
+                      Problem 02 • Combinatorial Infeasibility
+                    </div>
+                    <h3 className="font-serif text-xl font-medium text-white">
+                      Rigid Meal Charts Lack Substitution Logic
+                    </h3>
+                    <p className="text-xs sm:text-sm text-slate-300 leading-relaxed font-sans">
+                      When a prescribed dish is unavailable or disliked, a human cannot calculate the fractional portion multipliers needed to replace that dish with an equivalent nutritional centroid while simultaneously honoring dairy, gluten, or glycemic limits.
+                    </p>
+                    <div className="surface-inset p-3 text-xs font-mono text-slate-400 border-l-2 border-l-sage-500">
+                      NutriAI Solution: Weighted Euclidean k-NN search querying 50+ curated dishes to identify nearest-neighbor substitutes within milliseconds.
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* 3. THREE ARCHITECTURAL PILLARS */}
+              <section className="space-y-6">
+                <div className="border-b editorial-border pb-3">
+                  <span className="text-[10px] font-mono uppercase tracking-widest text-slate-400 block mb-1">
+                    System Pillars
+                  </span>
+                  <h2 className="font-serif text-2xl sm:text-3xl font-medium text-white">
+                    The Tripartite Intelligence Pipeline
+                  </h2>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 font-mono text-xs">
+                  <div className="surface-panel p-6 space-y-3">
+                    <span className="text-sage-400 font-semibold block text-sm">01 / Physiological Base</span>
+                    <h4 className="font-serif text-lg font-medium text-white font-sans">Anthropometric Calibration</h4>
+                    <p className="text-slate-400 font-sans text-xs leading-relaxed">
+                      Derives basal expenditure and activity multipliers. Sets macro partitions based on athletic hypertrophy, ketogenic adaptation, or glycemic stabilization.
+                    </p>
+                  </div>
+
+                  <div className="surface-panel p-6 space-y-3">
+                    <span className="text-sage-400 font-semibold block text-sm">02 / Mathematical Search</span>
+                    <h4 className="font-serif text-lg font-medium text-white font-sans">Weighted k-NN Optimization</h4>
+                    <p className="text-slate-400 font-sans text-xs leading-relaxed">
+                      Maps daily energy into 4 chronological intervals. Scales discrete serving multipliers to hit exact targets within ±10 kcal accuracy.
+                    </p>
+                  </div>
+
+                  <div className="surface-panel p-6 space-y-3">
+                    <span className="text-sage-400 font-semibold block text-sm">03 / Conversational AI</span>
+                    <h4 className="font-serif text-lg font-medium text-white font-sans">Dual-Mode Clinical LLM</h4>
+                    <p className="text-slate-400 font-sans text-xs leading-relaxed">
+                      Provides natural language intake parsing and biological rationales. Supported by OpenAI GPT-4o-mini with seamless offline heuristic fallback.
+                    </p>
+                  </div>
+                </div>
+              </section>
+
+              {/* 4. COMPARATIVE MATRIX */}
+              <section className="space-y-4">
+                <div className="border-b editorial-border pb-3">
+                  <span className="text-[10px] font-mono uppercase tracking-widest text-slate-400 block mb-1">
+                    Methodology Comparison
+                  </span>
+                  <h2 className="font-serif text-2xl sm:text-3xl font-medium text-white">
+                    Evaluating Nutritional Paradigms
+                  </h2>
+                </div>
+
+                <div className="surface-panel overflow-x-auto">
+                  <table className="w-full text-left font-mono text-xs">
+                    <thead>
+                      <tr className="border-b editorial-border text-slate-400 text-[11px] uppercase tracking-wider bg-base-850">
+                        <th className="p-4">Criteria</th>
+                        <th className="p-4">Generic PDF Diet Sheets</th>
+                        <th className="p-4">Commercial Calorie Trackers</th>
+                        <th className="p-4 text-sage-400">NutriAI Precision Engine</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y editorial-border text-slate-300">
+                      <tr>
+                        <td className="p-4 font-semibold text-white">Personalization Factor</td>
+                        <td className="p-4 text-slate-400">Static single-calorie tier</td>
+                        <td className="p-4 text-slate-400">Formulaic target, zero dish guidance</td>
+                        <td className="p-4 text-sage-400 font-medium">BMR + TDEE + Goal Macro Split</td>
+                      </tr>
+                      <tr>
+                        <td className="p-4 font-semibold text-white">Portion Scale Agility</td>
+                        <td className="p-4 text-slate-400">Fixed quantities (e.g. 1 bowl)</td>
+                        <td className="p-4 text-slate-400">Manual slider per ingredient</td>
+                        <td className="p-4 text-sage-400 font-medium">Automated adaptive multiplier (0.7x–2.0x)</td>
+                      </tr>
+                      <tr>
+                        <td className="p-4 font-semibold text-white">Allergen Masking</td>
+                        <td className="p-4 text-slate-400">None; requires manual scanning</td>
+                        <td className="p-4 text-slate-400">Post-intake warning flags</td>
+                        <td className="p-4 text-sage-400 font-medium">Pre-generation hard constraint filter</td>
+                      </tr>
+                      <tr>
+                        <td className="p-4 font-semibold text-white">Food Substitution</td>
+                        <td className="p-4 text-slate-400">Undefined / Trial and error</td>
+                        <td className="p-4 text-slate-400">Disjointed search bar</td>
+                        <td className="p-4 text-sage-400 font-medium">k-NN Euclidean vector distance match</td>
+                      </tr>
+                      <tr>
+                        <td className="p-4 font-semibold text-white">Clinical Dialogue</td>
+                        <td className="p-4 text-slate-400">Non-existent</td>
+                        <td className="p-4 text-slate-400">Generic rule-based chatbots</td>
+                        <td className="p-4 text-sage-400 font-medium">Grounded dual-mode LLM rationale</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              {/* 5. ACCESS CALL TO ACTION */}
+              <section className="surface-panel p-8 text-center space-y-4">
+                <h3 className="font-serif text-2xl font-medium text-white">
+                  Begin Precision Metabolic Formulation
+                </h3>
+                <p className="text-xs sm:text-sm text-slate-400 font-sans max-w-xl mx-auto">
+                  Configure your anthropometric profile, verify energy expenditure, and inspect the algorithmically generated meal plan inside the workspace.
+                </p>
+                <div className="pt-2 flex justify-center gap-4">
+                  <button
+                    onClick={() => {
+                      if (!currentUser && !token) {
+                        setAuthTab("register");
+                        setAuthModalOpen(true);
+                      } else {
+                        setView("dashboard");
+                      }
+                    }}
+                    className="px-6 py-2.5 bg-sage-700 hover:bg-sage-600 text-white font-medium text-xs font-mono uppercase tracking-wider transition"
+                  >
+                    Create Account & Enter
+                  </button>
+                  <button
+                    onClick={() => setView("dashboard")}
+                    className="px-6 py-2.5 surface-inset hover:border-slate-500 text-slate-300 font-mono text-xs uppercase tracking-wider transition"
+                  >
+                    Open Live Dashboard Directly
+                  </button>
+                </div>
+              </section>
+
+            </main>
+          )}
+
+          {/* ============================================================== */}
+          {/* VIEW B: CLINICAL DASHBOARD & CALCULATION PORTAL (AUTHENTICATED) */}
+          {/* ============================================================== */}
+          {view === "dashboard" && (
+            <main className="flex-1 max-w-7xl w-full mx-auto p-6 md:p-8 space-y-10">
+
+              {/* SECTION 1: ANTHROPOMETRIC SPECIFICATION & NUTRITION FACTS LABEL */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+
+                {/* INPUT PANEL (7 COLS) */}
+                <div className="lg:col-span-7 surface-panel p-6 space-y-6">
+                  <div className="border-b editorial-border pb-4 flex justify-between items-baseline">
+                    <div>
+                      <h2 className="font-serif text-xl font-medium text-base-50">Anthropometric Intake Specification</h2>
+                      <p className="text-xs text-slate-400 mt-1">
+                        Parameters applied directly into the Mifflin-St Jeor metabolic expenditure derivation.
+                      </p>
+                    </div>
+                    {currentUser && (
+                      <span className="text-[10px] font-mono text-sage-400 surface-inset px-2 py-0.5 border editorial-border">
+                        Logged in as {currentUser.name}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* ROW 1: CORE BIOMETRICS */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                    <div>
+                      <label className="block text-[11px] font-mono text-slate-400 uppercase tracking-wider mb-1">Age</label>
+                      <input
+                        type="number"
+                        min="14"
+                        max="90"
+                        value={profile.age}
+                        onChange={(e) => setProfile({...profile, age: parseInt(e.target.value) || 20})}
+                        className="w-full px-3 py-1.5 text-sm font-mono"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-mono text-slate-400 uppercase tracking-wider mb-1">Sex</label>
+                      <select
+                        value={profile.gender}
+                        onChange={(e) => setProfile({...profile, gender: e.target.value})}
+                        className="w-full px-3 py-1.5 text-sm"
+                      >
+                        <option value="female">Female</option>
+                        <option value="male">Male</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-mono text-slate-400 uppercase tracking-wider mb-1">Height (cm)</label>
+                      <input
+                        type="number"
+                        min="100"
+                        max="220"
+                        value={profile.height_cm}
+                        onChange={(e) => setProfile({...profile, height_cm: parseFloat(e.target.value) || 165})}
+                        className="w-full px-3 py-1.5 text-sm font-mono"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-mono text-slate-400 uppercase tracking-wider mb-1">Weight (kg)</label>
+                      <input
+                        type="number"
+                        min="35"
+                        max="180"
+                        value={profile.weight_kg}
+                        onChange={(e) => setProfile({...profile, weight_kg: parseFloat(e.target.value) || 60})}
+                        className="w-full px-3 py-1.5 text-sm font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  {/* ROW 2: ACTIVITY & CLINICAL GOAL */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-[11px] font-mono text-slate-400 uppercase tracking-wider mb-1">Physical Activity Factor</label>
+                      <select
+                        value={profile.activity_level}
+                        onChange={(e) => setProfile({...profile, activity_level: e.target.value})}
+                        className="w-full px-3 py-1.5 text-sm"
+                      >
+                        <option value="sedentary">Sedentary (1.20× BMR)</option>
+                        <option value="light">Light Activity (1.375× BMR)</option>
+                        <option value="moderate">Moderate Training (1.55× BMR)</option>
+                        <option value="active">High Output (1.725× BMR)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-mono text-slate-400 uppercase tracking-wider mb-1">Metabolic Target</label>
+                      <select
+                        value={profile.goal}
+                        onChange={(e) => setProfile({...profile, goal: e.target.value})}
+                        className="w-full px-3 py-1.5 text-sm"
+                      >
+                        <option value="fat_loss">Caloric Deficit (-450 kcal / day)</option>
+                        <option value="muscle_gain">Hypertrophic Surplus (+350 kcal / day)</option>
+                        <option value="balanced">Isocaloric Maintenance</option>
+                        <option value="keto">Ketogenic (Restricted Net Carbohydrates)</option>
+                        <option value="diabetic_care">Glycemic Stabilization (High Fiber, Low GI)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* ROW 3: DIETARY RESTRICTIONS */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t editorial-border">
+                    <div>
+                      <label className="block text-[11px] font-mono text-slate-400 uppercase tracking-wider mb-2">Dietary Pattern</label>
+                      <div className="flex gap-2">
+                        {["all", "vegetarian", "vegan"].map(d => (
+                          <button
+                            key={d}
+                            type="button"
+                            onClick={() => setProfile({...profile, diet_preference: d})}
+                            className={`flex-1 py-1 text-xs uppercase font-mono transition border ${
+                              profile.diet_preference === d
+                                ? "bg-sage-900 border-sage-500 text-sage-400 font-semibold"
+                                : "border-slate-800 text-slate-400 hover:border-slate-700"
+                            }`}
+                          >
+                            {d}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-mono text-slate-400 uppercase tracking-wider mb-2">Exclude Allergens</label>
+                      <div className="flex gap-2">
+                        {["gluten", "dairy", "nuts"].map(allergen => {
+                          const active = profile.allergies.includes(allergen);
+                          return (
+                            <button
+                              key={allergen}
+                              type="button"
+                              onClick={() => {
+                                const updated = active
+                                  ? profile.allergies.filter(a => a !== allergen)
+                                  : [...profile.allergies, allergen];
+                                setProfile({...profile, allergies: updated});
+                              }}
+                              className={`flex-1 py-1 text-xs uppercase font-mono transition border ${
+                                active
+                                  ? "bg-terracotta-600/20 border-terracotta-500 text-terracotta-400"
+                                  : "border-slate-800 text-slate-400 hover:border-slate-700"
+                              }`}
+                            >
+                              {allergen}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* DERIVATION ACTION */}
+                  <button
+                    onClick={fetchMealPlan}
+                    disabled={planLoading}
+                    className="w-full py-2.5 bg-sage-700 hover:bg-sage-600 text-white font-medium text-sm transition flex items-center justify-center gap-2"
+                  >
+                    {planLoading ? (
+                      <>
+                        <i className="fa-solid fa-spinner fa-spin text-xs"></i>
+                        <span>Optimizing Quadratic Macro Fit...</span>
+                      </>
+                    ) : (
+                      <span>Compute & Recommend Daily Plan</span>
+                    )}
+                  </button>
+                </div>
+
+                {/* NUTRITION FACTS LABEL (5 COLS) */}
+                <div className="lg:col-span-5 surface-panel p-6 font-mono text-xs text-slate-200">
+                  <div className="border-b-4 border-slate-200 pb-1 mb-2">
+                    <div className="font-serif text-2xl font-bold tracking-tight text-white leading-none">Daily Nutrition Facts</div>
+                    <div className="text-[11px] text-slate-400 mt-1">Algorithmic Target vs Prescribed Allocation</div>
+                  </div>
+
+                  {/* CALORIE SECTION */}
+                  <div className="border-b-2 border-slate-200 py-2 flex justify-between items-baseline">
+                    <div>
+                      <div className="text-[10px] text-slate-400 uppercase tracking-widest">Total Energy Target</div>
+                      <div className="text-3xl font-bold text-white tracking-tight">
+                        {plan ? plan.totals.calories : "—"}
+                        <span className="text-sm font-normal text-slate-400 ml-1">kcal</span>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-[10px] text-slate-400 block">Baseline TDEE</span>
+                      <span className="text-base text-slate-300 font-medium">{plan ? plan.tdee : "—"} kcal</span>
+                    </div>
+                  </div>
+
+                  {/* MACRONUTRIENT LINES */}
+                  <div className="divide-y editorial-border text-[11px] py-1">
+                    <div className="py-1.5 flex justify-between items-center">
+                      <span><strong>Protein</strong> (Amino Synthesis)</span>
+                      <span>
+                        <strong className="text-white">{plan ? plan.totals.protein_g : "—"}g</strong>
+                        <span className="text-slate-400 ml-1.5">/ {plan ? plan.targets.protein_g : "—"}g req</span>
+                      </span>
+                    </div>
+
+                    <div className="py-1.5 flex justify-between items-center">
+                      <span><strong>Carbohydrates</strong> (Glycogen Supply)</span>
+                      <span>
+                        <strong className="text-white">{plan ? plan.totals.carbs_g : "—"}g</strong>
+                        <span className="text-slate-400 ml-1.5">/ {plan ? plan.targets.carbs_g : "—"}g req</span>
+                      </span>
+                    </div>
+
+                    <div className="py-1.5 flex justify-between items-center">
+                      <span><strong>Dietary Lipids</strong> (Endocrine Support)</span>
+                      <span>
+                        <strong className="text-white">{plan ? plan.totals.fat_g : "—"}g</strong>
+                        <span className="text-slate-400 ml-1.5">/ {plan ? plan.targets.fat_g : "—"}g req</span>
+                      </span>
+                    </div>
+
+                    <div className="py-1.5 flex justify-between items-center">
+                      <span><strong>Dietary Fiber</strong> (Soluble & Insoluble)</span>
+                      <span>
+                        <strong className="text-white">{plan ? plan.totals.fiber_g : "—"}g</strong>
+                        <span className="text-slate-400 ml-1.5">/ {plan ? plan.targets.fiber_g : "—"}g min</span>
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* FORMULA RECAP */}
+                  <div className="border-t-2 border-slate-200 mt-2 pt-2 text-[10px] text-slate-400 leading-normal space-y-1">
+                    <div>
+                      <span className="text-slate-300">BMR Equation:</span> 10W + 6.25H - 5A {profile.gender === 'male' ? '+ 5' : '- 161'} = <span className="text-slate-200 font-semibold">{plan ? plan.bmr : "—"} kcal</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-300">k-NN Matching Accuracy:</span> <span className="text-sage-400 font-semibold">{plan ? `${plan.accuracy_score}%` : "—"}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* SECTION 2: PERSONALIZED CLINICAL RATIONALE */}
+              {plan && plan.rationale && (
+                <div className="surface-panel p-6 border-l-2 border-l-sage-500">
+                  <span className="text-[10px] font-mono uppercase tracking-widest text-sage-400 block mb-1">
+                    Clinical Dietetic Rationale
+                  </span>
+                  <p className="font-serif text-base text-slate-200 leading-relaxed italic">
+                    "{plan.rationale}"
+                  </p>
+                </div>
+              )}
+
+              {/* SECTION 3: ASYMMETRIC MEAL TIMELINE */}
+              <div>
+                <div className="flex flex-col md:flex-row md:items-baseline justify-between border-b editorial-border pb-3 mb-6 gap-2">
+                  <div>
+                    <h3 className="font-serif text-xl font-medium text-base-50">Four-Slot Chronological Meal Distribution</h3>
+                    <p className="text-xs text-slate-400">Nutritionally calibrated intervals matching daily circadian metabolic flux.</p>
+                  </div>
+                  <button
+                    onClick={fetchMealPlan}
+                    className="text-xs font-mono text-slate-400 hover:text-white transition flex items-center gap-1.5 self-start"
+                  >
+                    <i className="fa-solid fa-rotate-right text-[10px]"></i>
+                    <span>Recompute Alternates</span>
+                  </button>
+                </div>
+
+                {planLoading ? (
+                  <div className="py-12 text-center font-mono text-xs text-slate-400">
+                    <i className="fa-solid fa-spinner fa-spin mr-2"></i>
+                    Deriving optimal candidate pairings...
+                  </div>
+                ) : plan && plan.meals ? (
+                  <div className="space-y-4">
+                    {plan.meals.map((mealSlot, i) => {
+                      const item = mealSlot.item;
+                      return (
+                        <div
+                          key={i}
+                          className="surface-panel p-5 grid grid-cols-1 md:grid-cols-12 gap-4 items-center"
+                        >
+                          <div className="md:col-span-3 border-b md:border-b-0 md:border-r editorial-border pb-3 md:pb-0 md:pr-4">
+                            <span className="text-[10px] font-mono uppercase tracking-wider text-sage-400 block">
+                              Slot 0{i + 1} • {mealSlot.slot}
+                            </span>
+                            <span className="text-xs font-mono text-slate-400 mt-0.5 block">
+                              Budget: ~{mealSlot.target.calories} kcal
+                            </span>
+                          </div>
+
+                          <div className="md:col-span-5 space-y-1">
+                            <div className="flex items-baseline gap-2">
+                              <h4 className="font-serif text-lg font-medium text-white">{item.name}</h4>
+                              <span className="text-[10px] font-mono text-slate-400 capitalize">({item.cuisine})</span>
+                            </div>
+                            
+                            <div className="text-xs text-slate-300 font-mono">
+                              Portion: <span className="text-white">{item.scaled_serving || item.serving_size}</span>
+                            </div>
+
+                            {item.micros_note && (
+                              <p className="text-[11px] text-slate-400 leading-normal italic">
+                                {item.micros_note}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="md:col-span-2 font-mono text-xs text-slate-300 space-y-0.5">
+                            <div className="text-white font-semibold">{item.scaled_calories || item.calories} kcal</div>
+                            <div className="text-[11px] text-slate-400">
+                              P: {item.scaled_protein_g || item.protein_g}g | C: {item.scaled_carbs_g || item.carbs_g}g
+                            </div>
+                            <div className="text-[11px] text-slate-400">
+                              F: {item.scaled_fat_g || item.fat_g}g | GI: {item.glycemic_index}
+                            </div>
+                          </div>
+
+                          <div className="md:col-span-2 flex md:justify-end">
+                            <button
+                              onClick={() => handleOpenSwap(mealSlot.slot, item)}
+                              className="px-3 py-1.5 text-xs font-mono border border-slate-700 hover:border-sage-500 hover:text-sage-300 text-slate-300 transition w-full md:w-auto text-center"
+                            >
+                              Swap Item
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </div>
+
+              {/* SECTION 4: 24-HOUR DIETARY RECALL INTAKE */}
+              <div className="surface-panel p-6 space-y-4">
+                <div className="border-b editorial-border pb-3 flex justify-between items-baseline">
+                  <div>
+                    <h3 className="font-serif text-xl font-medium text-base-50">24-Hour Food Recall & Natural Intake Parser</h3>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Describe meals in plain language. The model extracts individual components, portions, and estimated macronutrients.
+                    </p>
+                  </div>
+                  <span className="text-[10px] font-mono text-slate-400 uppercase tracking-widest hidden sm:inline">
+                    NLP Food Entity Recognition
+                  </span>
+                </div>
+
+                <form onSubmit={handleIntakeLog} className="flex flex-col sm:flex-row gap-3">
+                  <input
+                    type="text"
+                    value={intakeInput}
+                    onChange={(e) => setIntakeInput(e.target.value)}
+                    placeholder="e.g., Two scrambled eggs, one slice sourdough bread, and black coffee..."
+                    className="flex-1 px-3.5 py-2 text-sm font-sans"
+                  />
+                  <button
+                    type="submit"
+                    disabled={intakeLoading}
+                    className="px-5 py-2 bg-base-800 hover:bg-base-850 border border-slate-700 text-slate-200 text-xs font-mono uppercase tracking-wider transition"
+                  >
+                    {intakeLoading ? "Extracting..." : "Parse & Record"}
+                  </button>
+                </form>
+
+                {intakeResult && (
+                  <div className="surface-inset p-4 font-mono text-xs text-slate-300 mt-2 space-y-3">
+                    <div className="flex justify-between items-center text-sage-400 border-b editorial-border pb-2">
+                      <span>Parsed Extract ({intakeResult.engine})</span>
+                      <span>
+                        Total: <strong>{intakeResult.total_calories} kcal</strong> • {intakeResult.total_protein_g}g Prot • {intakeResult.total_carbs_g}g Carb
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                      {intakeResult.items.map((it, idx) => (
+                        <div key={idx} className="surface-panel p-3">
+                          <div className="text-white font-medium">{it.name}</div>
+                          <div className="text-slate-400 text-[11px] mt-0.5">{it.portion}</div>
+                          <div className="text-slate-300 text-[11px] mt-1">
+                            {it.calories} kcal | {it.protein_g}g P | {it.carbs_g}g C
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {intakeResult.insights && (
+                      <div className="text-[11px] text-slate-400 italic pt-1">
+                        {intakeResult.insights}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+            </main>
+          )}
+
+          {/* CLINICAL COPILOT (SLIDE DRAWER) */}
+          <div
+            className={`fixed top-0 right-0 h-full w-full sm:w-[420px] bg-base-900 border-l editorial-border z-40 flex flex-col transform transition-transform duration-200 ${
+              botOpen ? "translate-x-0" : "translate-x-full"
+            }`}
+          >
+            <div className="p-4 border-b editorial-border flex justify-between items-center bg-base-850">
+              <div>
+                <h4 className="font-serif text-lg font-medium text-white">Clinical Dialogue Engine</h4>
+                <p className="text-[10px] font-mono text-slate-400 uppercase tracking-widest">{systemStatus.llm_mode}</p>
+              </div>
+              <button
+                onClick={() => setBotOpen(false)}
+                className="text-slate-400 hover:text-white px-2 py-1 text-sm font-mono"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="flex-1 p-4 overflow-y-auto space-y-3 font-sans text-xs">
+              {botMessages.map((msg, idx) => (
+                <div
+                  key={idx}
+                  className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}
+                >
+                  <div
+                    className={`max-w-[90%] p-3 leading-relaxed ${
+                      msg.role === 'user'
+                        ? 'bg-sage-900 border border-sage-700 text-white'
+                        : 'surface-panel text-slate-300'
+                    }`}
+                  >
+                    {msg.content}
+                  </div>
+                  {msg.engine && (
+                    <span className="text-[9px] font-mono text-slate-500 mt-0.5">
+                      {msg.engine}
+                    </span>
+                  )}
+                </div>
+              ))}
+              {botLoading && (
+                <div className="text-xs font-mono text-slate-400">
+                  <i className="fa-solid fa-spinner fa-spin mr-1"></i> Formulating clinical response...
+                </div>
+              )}
+              <div ref={botEndRef}></div>
+            </div>
+
+            <form onSubmit={handleSendBotMessage} className="p-3 border-t editorial-border bg-base-850 flex gap-2">
+              <input
+                type="text"
+                value={botInput}
+                onChange={(e) => setBotInput(e.target.value)}
+                placeholder="Inquire on glycemic load, protein timing..."
+                className="flex-1 px-3 py-1.5 text-xs font-sans"
+              />
+              <button
+                type="submit"
+                disabled={botLoading}
+                className="px-3 py-1.5 bg-sage-700 hover:bg-sage-600 text-white font-mono text-xs uppercase tracking-wider"
+              >
+                Send
+              </button>
+            </form>
+          </div>
+
+          {/* ML SWAP MODAL */}
+          {swapModal.isOpen && (
+            <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+              <div className="surface-panel max-w-lg w-full p-6 space-y-4">
+                <div className="flex justify-between items-start border-b editorial-border pb-3">
+                  <div>
+                    <h4 className="font-serif text-lg font-medium text-white">Nearest-Neighbor Food Substitution</h4>
+                    <p className="text-xs text-slate-400">Preserves slot macronutrient vector distance.</p>
+                  </div>
+                  <button
+                    onClick={() => setSwapModal({...swapModal, isOpen: false})}
+                    className="text-slate-400 hover:text-white font-mono text-sm"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                {swapModal.currentFood && (
+                  <div className="surface-inset p-3 font-mono text-xs flex justify-between items-center text-slate-300">
+                    <div>
+                      <span className="text-[10px] text-slate-400 block uppercase">Selected Origin</span>
+                      <strong className="text-white">{swapModal.currentFood.name}</strong>
+                    </div>
+                    <span>{swapModal.currentFood.scaled_calories || swapModal.currentFood.calories} kcal</span>
+                  </div>
+                )}
+
+                {swapModal.loading ? (
+                  <div className="py-6 text-center font-mono text-xs text-slate-400">
+                    <i className="fa-solid fa-spinner fa-spin mr-2"></i> Computing Euclidean vector proximity...
+                  </div>
+                ) : swapModal.substitutes.length > 0 ? (
+                  <div className="space-y-2 max-h-64 overflow-y-auto">
+                    {swapModal.substitutes.map((sub) => (
+                      <div
+                        key={sub.id}
+                        className="surface-inset p-3 flex justify-between items-center text-xs hover:border-sage-500 transition"
+                      >
+                        <div>
+                          <div className="font-medium text-white">{sub.name}</div>
+                          <div className="font-mono text-[11px] text-slate-400">
+                            {sub.serving_size} • {sub.calories} kcal • {sub.protein_g}g P
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => handleApplySwap(sub)}
+                          className="px-3 py-1 bg-sage-700 hover:bg-sage-600 text-white font-mono text-xs"
+                        >
+                          Select
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-4 font-mono text-xs text-slate-400">
+                    No candidate foods satisfy current allergen filters.
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* CATALOG MODAL */}
+          {catalogOpen && (
+            <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+              <div className="surface-panel max-w-2xl w-full p-6 flex flex-col max-h-[80vh] space-y-4">
+                <div className="flex justify-between items-baseline border-b editorial-border pb-3">
+                  <h4 className="font-serif text-lg font-medium text-white">Curated Nutritional Knowledge Base</h4>
+                  <button
+                    onClick={() => setCatalogOpen(false)}
+                    className="text-slate-400 hover:text-white font-mono text-sm"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                <input
+                  type="text"
+                  placeholder="Filter by food name, cuisine, or category..."
+                  value={catalogSearch}
+                  onChange={(e) => setCatalogSearch(e.target.value)}
+                  className="w-full px-3 py-1.5 text-xs font-mono"
+                />
+
+                <div className="flex-1 overflow-y-auto space-y-2 pr-1 font-mono text-xs">
+                  {catalogFoods
+                    .filter(f => !catalogSearch || f.name.toLowerCase().includes(catalogSearch.toLowerCase()) || f.cuisine.toLowerCase().includes(catalogSearch.toLowerCase()))
+                    .map(f => (
+                      <div key={f.id} className="surface-inset p-3 flex justify-between items-baseline">
+                        <div>
+                          <strong className="text-white block">{f.name}</strong>
+                          <span className="text-[11px] text-slate-400">{f.cuisine} • {f.category} • {f.serving_size}</span>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-white font-semibold">{f.calories} kcal</span>
+                          <span className="text-[10px] text-slate-400 block">P: {f.protein_g}g | C: {f.carbs_g}g | F: {f.fat_g}g</span>
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* AUTHENTICATION MODAL (LOGIN & REGISTRATION WITH JWT) */}
+          {authModalOpen && (
+            <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+              <div className="surface-panel max-w-md w-full p-6 space-y-5">
+                
+                <div className="flex justify-between items-center border-b editorial-border pb-3">
+                  <div className="flex gap-4">
+                    <button
+                      type="button"
+                      onClick={() => { setAuthTab("login"); setAuthError(""); }}
+                      className={`font-serif text-base pb-1 border-b-2 transition ${
+                        authTab === "login"
+                          ? "border-sage-400 text-white font-medium"
+                          : "border-transparent text-slate-400 hover:text-slate-200"
+                      }`}
+                    >
+                      Sign In
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setAuthTab("register"); setAuthError(""); }}
+                      className={`font-serif text-base pb-1 border-b-2 transition ${
+                        authTab === "register"
+                          ? "border-sage-400 text-white font-medium"
+                          : "border-transparent text-slate-400 hover:text-slate-200"
+                      }`}
+                    >
+                      Create Account
+                    </button>
+                  </div>
+                  <button
+                    onClick={() => setAuthModalOpen(false)}
+                    className="text-slate-400 hover:text-white font-mono text-sm"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                {authError && (
+                  <div className="p-2.5 surface-inset border-l-2 border-l-terracotta-500 font-mono text-xs text-terracotta-400">
+                    {authError}
+                  </div>
+                )}
+
+                <form onSubmit={handleAuthSubmit} className="space-y-4 text-xs font-mono">
+                  {authTab === "register" && (
+                    <div>
+                      <label className="block text-slate-400 uppercase tracking-wider mb-1 text-[10px]">Full Name</label>
+                      <input
+                        type="text"
+                        required
+                        value={authForm.name}
+                        onChange={(e) => setAuthForm({...authForm, name: e.target.value})}
+                        placeholder="e.g., Dr. Elena Rostova"
+                        className="w-full px-3 py-2 text-sm font-sans"
+                      />
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-slate-400 uppercase tracking-wider mb-1 text-[10px]">Email Address</label>
+                    <input
+                      type="email"
+                      required
+                      value={authForm.email}
+                      onChange={(e) => setAuthForm({...authForm, email: e.target.value})}
+                      placeholder="user@precision-nutrition.org"
+                      className="w-full px-3 py-2 text-sm font-sans"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 uppercase tracking-wider mb-1 text-[10px]">Password</label>
+                    <input
+                      type="password"
+                      required
+                      value={authForm.password}
+                      onChange={(e) => setAuthForm({...authForm, password: e.target.value})}
+                      placeholder="Minimum 6 characters"
+                      className="w-full px-3 py-2 text-sm font-sans"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={authLoading}
+                    className="w-full py-2.5 bg-sage-700 hover:bg-sage-600 text-white font-medium text-xs uppercase tracking-wider transition mt-2"
+                  >
+                    {authLoading ? "Processing..." : authTab === "login" ? "Authenticate Session" : "Register Profile & Issue Token"}
+                  </button>
+
+                  <div className="text-[10px] text-slate-500 text-center pt-2">
+                    Secured with PBKDF2-HMAC-SHA256 & RFC 7519 JSON Web Tokens (JWT).
+                  </div>
+                </form>
+
+              </div>
+            </div>
+          )}
+
+          {/* MINIMAL FOOTER */}
+          <footer className="border-t editorial-border py-4 px-6 text-xs text-slate-500 font-mono">
+            <div className="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-2">
+              <span>NutriAI Precision Engine • Mifflin-St Jeor & k-NN Solver</span>
+              <span>FastAPI Clinical API • Dual-Mode AI Architecture</span>
+            </div>
+          </footer>
+
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+  </script>
+</body>
+</html>
