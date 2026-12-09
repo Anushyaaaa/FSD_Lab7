@@ -113,10 +113,10 @@ def require_current_user(request: Request) -> Dict[str, Any]:
 
 class ProfileRequest(BaseModel):
     name: Optional[str] = "Guest"
-    age: int = Field(default=22, ge=10, le=100)
+    age: int = Field(default=22, ge=5, le=120)
     gender: str = Field(default="female")
-    height_cm: float = Field(default=165.0, ge=100.0, le=250.0)
-    weight_kg: float = Field(default=58.0, ge=30.0, le=250.0)
+    height_cm: float = Field(default=165.0, ge=50.0, le=260.0)
+    weight_kg: float = Field(default=58.0, ge=20.0, le=300.0)
     activity_level: str = Field(default="moderate")
     goal: str = Field(default="fat_loss")
     diet_preference: Optional[str] = "all"
@@ -125,10 +125,10 @@ class ProfileRequest(BaseModel):
 
 class RecommendPlanRequest(BaseModel):
     name: Optional[str] = "Guest"
-    age: int = Field(default=22, ge=10, le=100)
+    age: int = Field(default=22, ge=5, le=120)
     gender: str = Field(default="female")
-    height_cm: float = Field(default=165.0, ge=100.0, le=250.0)
-    weight_kg: float = Field(default=58.0, ge=30.0, le=250.0)
+    height_cm: float = Field(default=165.0, ge=50.0, le=260.0)
+    weight_kg: float = Field(default=58.0, ge=20.0, le=300.0)
     activity_level: str = Field(default="moderate")
     goal: str = Field(default="fat_loss")
     diet_preference: Optional[str] = "all"
