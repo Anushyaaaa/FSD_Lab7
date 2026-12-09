@@ -145,6 +145,41 @@
     };
     const API_BASE = resolveApiBase();
 
+    function renderInlineMarkdown(text) {
+      const parts = String(text || "").split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g);
+      return parts.map((part, i) => {
+        if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+          return <strong key={i} className="font-semibold text-white not-italic">{part.slice(2, -2)}</strong>;
+        }
+        if (part.startsWith("*") && part.endsWith("*") && part.length > 2) {
+          return <em key={i} className="italic">{part.slice(1, -1)}</em>;
+        }
+        return part;
+      });
+    }
+
+    function renderClinicalText(text) {
+      const cleaned = String(text || "").replace(/^["']|["']$/g, "").trim();
+      const lines = cleaned.split(/\n+/).map(l => l.trim()).filter(Boolean);
+      return (
+        <div className="space-y-1.5">
+          {lines.map((line, idx) => {
+            const isBullet = /^[-*•]\s+/.test(line);
+            const content = isBullet ? line.replace(/^[-*•]\s+/, "") : line;
+            if (isBullet) {
+              return (
+                <div key={idx} className="flex items-start gap-2 pl-1">
+                  <span className="text-sage-400 select-none">•</span>
+                  <span>{renderInlineMarkdown(content)}</span>
+                </div>
+              );
+            }
+            return <p key={idx}>{renderInlineMarkdown(content)}</p>;
+          })}
+        </div>
+      );
+    }
+
     function App() {
       // Active View State: 'landing' | 'dashboard'
       const [view, setView] = useState(() => {
@@ -1143,12 +1178,12 @@
               {/* SECTION 2: PERSONALIZED CLINICAL RATIONALE */}
               {plan && plan.rationale && (
                 <div className="surface-panel p-6 border-l-2 border-l-sage-500">
-                  <span className="text-[10px] font-mono uppercase tracking-widest text-sage-400 block mb-1">
+                  <span className="text-[10px] font-mono uppercase tracking-widest text-sage-400 block mb-2">
                     Clinical Dietetic Rationale
                   </span>
-                  <p className="font-serif text-base text-slate-200 leading-relaxed italic">
-                    "{plan.rationale}"
-                  </p>
+                  <div className="font-serif text-base text-slate-200 leading-relaxed">
+                    {renderClinicalText(plan.rationale)}
+                  </div>
                 </div>
               )}
 
@@ -1329,7 +1364,7 @@
                         : 'surface-panel text-slate-300'
                     }`}
                   >
-                    {msg.content}
+                    {renderClinicalText(msg.content)}
                   </div>
                   {msg.engine && (
                     <span className="text-[9px] font-mono text-slate-500 mt-0.5">

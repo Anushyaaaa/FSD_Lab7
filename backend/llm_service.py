@@ -86,9 +86,9 @@ class LocalIntelligentEngine:
         f = plan.get("totals", {}).get("fat_g", 0)
 
         return (
-            f"🎯 **Personalized Rationale for {goal}**: This curated meal plan delivers "
-            f"**{cal} kcal** perfectly calibrated to your energy requirements with an optimal "
-            f"macronutrient split (**{p}g Protein**, **{c}g Carbs**, **{f}g Healthy Fats**). "
+            f"**Personalized Rationale for {goal}**: This curated meal plan delivers "
+            f"**{cal} kcal** calibrated to your energy requirements with a macronutrient split of "
+            f"**{p}g Protein**, **{c}g Carbs**, and **{f}g Healthy Fats**. "
             f"Breakfast provides sustained low-GI carbohydrates for cognitive alertness; lunch combines complex "
             f"legumes and grains for sustained glycogen storage; and dinner emphasizes easily digestible "
             f"amino acids to support nighttime tissue repair without nocturnal insulin surges."
@@ -199,7 +199,7 @@ class LLMService:
                 system_prompt = (
                     "You are NutriAI, an expert clinical dietitian and sports nutritionist assistant. "
                     "Provide evidence-based, encouraging, and actionable dietary advice. "
-                    "Keep answers crisp, well-structured with bullet points, and under 150 words."
+                    "Keep answers crisp, well-structured with bullet points, under 150 words, and do not use emojis."
                 )
                 messages = [{"role": "system", "content": system_prompt}]
                 if history:
@@ -236,7 +236,7 @@ class LLMService:
                     f"Carbs: {plan.get('totals', {}).get('carbs_g')}g, "
                     f"Fat: {plan.get('totals', {}).get('fat_g')}g.\n"
                     f"Meals: {[m['item']['name'] for m in plan.get('meals', [])]}.\n"
-                    "Write a 2-3 sentence personalized dietary rationale explaining why this plan supports their goal."
+                    "Write a 2-3 sentence personalized dietary rationale explaining why this plan supports their goal. Use plain clinical prose without emojis."
                 )
                 messages = [
                     {"role": "system", "content": "You are NutriAI Clinical Nutritionist."},
